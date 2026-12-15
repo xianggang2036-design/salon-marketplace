@@ -31274,7 +31274,7 @@ var ctx = {
 var port = Number(process.env.PORT || 3020);
 Bun.serve({
   port,
-  hostname: "127.0.0.1",
+  hostname: "0.0.0.0",
   async fetch(req) {
     const url2 = new URL(req.url);
     const pathname = decodeURIComponent(url2.pathname);
@@ -31333,5 +31333,5 @@ Bun.serve({
     return serveStatic(pathname === "/" ? "/index.html" : pathname);
   }
 });
-console.log(`kefu standalone listening on http://127.0.0.1:${port}`);
+console.log(`kefu standalone listening on http://0.0.0.0:${port}`);
 console.log(`data: ${DATA_DIR}`);
