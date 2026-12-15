@@ -1,0 +1,236 @@
+/* Web-font slot: uncomment the line below and put your font there. A web-font
+   @import must come before the Tailwind import — an @import placed after any
+   other rule is a build error, and it is reported against a line number in the
+   expanded Tailwind output, far past the end of this file, so the message
+   cannot point you at the mistake. */
+/* @import url('https://fonts.googleapis.com/css2?family=Your+Font:wght@400..700&display=swap'); */
+@import "tailwindcss";
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 40px;
+  --text-5xl: 48px;
+  --text-5xl--line-height: 52px;
+}
+
+:root {
+  color-scheme: light dark;
+  /* 重新设计：蓝紫主色 + 高饱和分色。浅蓝灰底、白卡、深色字，
+     每个模块/指标有自己的实色，一眼分得清。 */
+  --bg: #e8ecf6;
+  --surface: #ffffff;
+  --surface-2: #f2f5fc;
+  --text: #0e1830;
+  --dim: #4f5f7d;
+  --border: #ccd6ec;
+  --accent: #4f46e5;
+  --accent-strong: #3730a3;
+  --accent-2: #0891b2;
+  --on-accent: #ffffff;
+  --radius: 16px;
+  --shadow-card: 0 1px 2px rgb(30 41 82 / 0.06), 0 10px 24px -14px rgb(30 41 82 / 0.28);
+  --shadow-pop: 0 18px 40px -14px rgb(23 27 66 / 0.42);
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #070d1d;
+    --surface: #101a30;
+    --surface-2: #16223c;
+    --text: #eef2fc;
+    --dim: #a3b3d1;
+    --border: #26355a;
+    --accent: #6366f1;
+    --accent-strong: #a5b4fc;
+    --accent-2: #22d3ee;
+    --on-accent: #ffffff;
+    --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 26px -14px rgb(0 0 0 / 0.65);
+    --shadow-pop: 0 18px 40px -14px rgb(0 0 0 / 0.8);
+  }
+}
+
+/* Phone tap targets: at least 32px tall. */
+@layer base {
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2rem;
+  }
+}
+
+body {
+  font-family: "PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+  /* 顶部两团淡淡的蓝紫/青色光晕，底色不再一片灰 */
+  background:
+    radial-gradient(720px 340px at 12% -80px, rgb(99 102 241 / 0.20), transparent 65%),
+    radial-gradient(680px 320px at 96% -60px, rgb(8 145 178 / 0.18), transparent 65%),
+    var(--bg);
+  background-attachment: fixed;
+}
+@media (prefers-color-scheme: dark) {
+  body {
+    background:
+      radial-gradient(720px 340px at 12% -80px, rgb(99 102 241 / 0.28), transparent 65%),
+      radial-gradient(680px 320px at 96% -60px, rgb(34 211 238 / 0.16), transparent 65%),
+      var(--bg);
+    background-attachment: fixed;
+  }
+}
+.num { font-variant-numeric: tabular-nums; }
+::selection { background: rgb(99 102 241 / 0.35); }
+
+/* ---------- 数据小方格：实色渐变 + 白字，每种指标一个颜色 ----------
+   颜色分明版：整块上色（深→亮对角渐变），标签/数字/说明全白，
+   图标放半透明白芯片里，右上角一圈装饰圆。深浅模式同一套实色。 */
+.tile {
+  --tone: #0f766e;
+  --tone-2: #06b6d4;
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  border: 0;
+  background: linear-gradient(135deg, var(--tone) 0%, var(--tone-2) 130%);
+  box-shadow: 0 12px 22px -12px color-mix(in srgb, var(--tone) 80%, transparent);
+  text-align: left;
+  color: #fff;
+}
+.tile::after {
+  content: "";
+  position: absolute;
+  top: -34px;
+  right: -34px;
+  width: 96px;
+  height: 96px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.14);
+  pointer-events: none;
+}
+.tile::before {
+  content: "";
+  position: absolute;
+  top: -58px;
+  right: 22px;
+  width: 72px;
+  height: 72px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.10);
+  pointer-events: none;
+}
+.tile > * { position: relative; z-index: 1; }
+button.tile { transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease; }
+button.tile:hover {
+  transform: translateY(-3px);
+  filter: brightness(1.07);
+  box-shadow: 0 18px 28px -12px color-mix(in srgb, var(--tone) 85%, transparent);
+}
+button.tile:active { transform: translateY(-1px); }
+.tile-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 10px;
+  color: #fff;
+  background: rgb(255 255 255 / 0.24);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.25);
+}
+.tile-label { color: rgb(255 255 255 / 0.92); }
+.tile-value { color: #fff; letter-spacing: -0.01em; text-shadow: 0 1px 8px rgb(0 0 0 / 0.18); }
+.tile-sub { color: rgb(255 255 255 / 0.85); }
+.tile-arrow { color: #fff; }
+
+.tone-teal   { --tone: #0f766e; --tone-2: #14b8a6; }
+.tone-blue   { --tone: #1d4ed8; --tone-2: #3b82f6; }
+.tone-cyan   { --tone: #0e7490; --tone-2: #06b6d4; }
+.tone-violet { --tone: #6d28d9; --tone-2: #a855f7; }
+.tone-emerald{ --tone: #047857; --tone-2: #10b981; }
+.tone-amber  { --tone: #b45309; --tone-2: #f59e0b; }
+.tone-orange { --tone: #c2410c; --tone-2: #f97316; }
+.tone-rose   { --tone: #be123c; --tone-2: #f43f5e; }
+.tone-pink   { --tone: #be185d; --tone-2: #ec4899; }
+.tone-slate  { --tone: #334155; --tone-2: #64748b; }
+
+@media (prefers-reduced-motion: reduce) {
+  button.tile { transition: none; }
+  button.tile:hover { transform: none; }
+}
+
+/* ---------- 板块标题：蓝紫→青色竖条 + 粗体，全站统一 ---------- */
+.sec-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--text);
+}
+.sec-title::before {
+  content: "";
+  flex: none;
+  width: 5px;
+  height: 18px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #6366f1, #06b6d4);
+}
+
+/* ---------- 侧栏：深空蓝紫渐变 ---------- */
+.side-bg {
+  background:
+    radial-gradient(420px 220px at -60px -40px, rgb(99 102 241 / 0.55), transparent 65%),
+    radial-gradient(380px 240px at 120% 108%, rgb(8 145 178 / 0.45), transparent 65%),
+    linear-gradient(178deg, #131a3a 0%, #0b1226 58%, #081020 100%);
+}
+
+/* 登录页背景：蓝紫→青→粉的彩色光晕 */
+.auth-bg {
+  background:
+    radial-gradient(760px 420px at 8% -6%, rgb(124 58 237 / 0.55), transparent 62%),
+    radial-gradient(720px 420px at 102% 4%, rgb(8 145 178 / 0.55), transparent 62%),
+    radial-gradient(640px 420px at 50% 112%, rgb(219 39 119 / 0.38), transparent 62%),
+    linear-gradient(160deg, #171238 0%, #0b1a33 55%, #06202b 100%);
+}
+
+/* 工作台总览横幅 */
+.hero-bg {
+  background:
+    radial-gradient(520px 240px at 96% -30%, rgb(34 211 238 / 0.5), transparent 62%),
+    radial-gradient(460px 260px at -4% 118%, rgb(219 39 119 / 0.42), transparent 62%),
+    linear-gradient(120deg, #312e81 0%, #4f46e5 46%, #0369a1 100%);
+}
+
+/* 趋势柱：蓝紫到青的纵向渐变，最高一根橙红 */
+.trend-bar {
+  border-radius: 6px 6px 2px 2px;
+  background: linear-gradient(180deg, #22d3ee 0%, #6366f1 100%);
+  min-height: 4px;
+}
+.trend-bar-peak { background: linear-gradient(180deg, #f59e0b 0%, #e11d48 100%); }
+
+.funnel-bar { border-radius: 999px; }
+
+/* 侧栏细滚动条 */
+.side-scroll { scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.3) transparent; }
+.side-scroll::-webkit-scrollbar { width: 5px; }
+.side-scroll::-webkit-scrollbar-thumb { background: rgb(255 255 255 / 0.28); border-radius: 999px; }
+
+/* standalone safe-area fallback */
+.pb-safe { padding-bottom: env(safe-area-inset-bottom, 0px); }
