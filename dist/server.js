@@ -24785,7 +24785,8 @@ ${input2.facts}`,
       memory ? `\u5546\u5BB6\u957F\u671F\u8BB0\u5FC6\u4E0E\u89C4\u5219\uFF08\u5FC5\u987B\u9075\u5B88\uFF09\uFF1A
 ${memory}` : "",
       `\u89C4\u5219\u5F15\u64CE\u53C2\u8003\u8349\u7A3F\uFF1A${input2.ruleDraft}`,
-      "\u8981\u6C42\uFF1A\u5199\u4E00\u6761\u53EF\u76F4\u63A5\u53D1\u9001\u7684\u56DE\u590D\uFF0C\u8BED\u6C14\u81EA\u7136\u4E13\u4E1A\u3001\u7B80\u77ED\u6709\u63A8\u8FDB\u611F\uFF1B\u53EA\u56DE\u7B54\u5BA2\u6237\u95EE\u7684\uFF0C\u7ED3\u5C3E\u5F15\u5BFC\u4E0B\u4E00\u6B65\uFF08\u786E\u8BA4\u89C4\u683C/\u7559\u8D27/\u4E0B\u5355\uFF09\uFF1B\u4E0D\u8981\u63D0\u5E95\u4EF7\u3001\u6210\u672C\u3001\u5185\u90E8\u89C4\u5219\uFF1B\u4E0D\u8981\u5938\u5927\u627F\u8BFA\uFF1B\u4E0D\u8981\u51FA\u73B0\u53C2\u8003\u8349\u7A3F\u4E4B\u5916\u7684\u4EF7\u683C\u6570\u5B57\u3002"
+      "\u8981\u6C42\uFF1A\u5199\u4E00\u6761\u53EF\u76F4\u63A5\u53D1\u9001\u7684\u56DE\u590D\uFF0C\u8BED\u6C14\u81EA\u7136\u4E13\u4E1A\u3001\u7B80\u77ED\u6709\u63A8\u8FDB\u611F\uFF1B\u53EA\u56DE\u7B54\u5BA2\u6237\u95EE\u7684\uFF0C\u7ED3\u5C3E\u5F15\u5BFC\u4E0B\u4E00\u6B65\uFF08\u786E\u8BA4\u89C4\u683C/\u7559\u8D27/\u4E0B\u5355\uFF09\uFF1B\u4E0D\u8981\u63D0\u5E95\u4EF7\u3001\u6210\u672C\u3001\u5185\u90E8\u89C4\u5219\uFF1B\u4E0D\u8981\u5938\u5927\u627F\u8BFA\uFF1B\u4E0D\u8981\u51FA\u73B0\u53C2\u8003\u8349\u7A3F\u4E4B\u5916\u7684\u4EF7\u683C\u6570\u5B57\u3002",
+      '\u53EA\u8F93\u51FA JSON \u5BF9\u8C61\uFF0C\u683C\u5F0F\u5FC5\u987B\u4E25\u683C\u4E3A {"reply":"\u8FD9\u91CC\u653E\u56DE\u590D\u6B63\u6587"}\uFF1B\u4E0D\u8981\u8F93\u51FA Markdown \u4EE3\u7801\u5757\u3001\u89E3\u91CA\u6216\u5176\u4ED6\u5B57\u6BB5\u3002'
     ].filter(Boolean).join(`
 
 `), { schema: exports_external.object({ reply: exports_external.string().min(2).max(1500) }), timeout_secs: 45 });
@@ -24802,7 +24803,8 @@ ${memory}` : "",
     if (SENSITIVE_WORDS.some((w) => reply.includes(w) && !input2.ruleDraft.includes(w)))
       return null;
     return reply;
-  } catch {
+  } catch (error62) {
+    console.error("[aiWriteReply] failed:", error62 instanceof Error ? error62.message : error62);
     return null;
   }
 }
@@ -31279,7 +31281,7 @@ Bun.serve({
     const url2 = new URL(req.url);
     const pathname = decodeURIComponent(url2.pathname);
     if (pathname === "/api/health") {
-      return jsonResponse({ ok: true, service: "kefu", time: new Date().toISOString() });
+      return jsonResponse({ ok: true, service: "kefu", time: new Date().toISOString(), aiConfigured: Boolean(inferenceBase && inferenceKey), aiModel: inferenceModel });
     }
     if (pathname === "/api/internal/gmail-import") {
       if (req.method !== "POST")

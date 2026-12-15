@@ -189,7 +189,7 @@ Bun.serve({
     const pathname = decodeURIComponent(url.pathname);
 
     if (pathname === "/api/health") {
-      return jsonResponse({ ok: true, service: "kefu", time: new Date().toISOString() });
+      return jsonResponse({ ok: true, service: "kefu", time: new Date().toISOString(), aiConfigured: Boolean(inferenceBase && inferenceKey), aiModel: inferenceModel });
     }
 
     if (pathname === "/api/internal/gmail-import") {

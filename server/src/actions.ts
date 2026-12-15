@@ -485,6 +485,7 @@ async function aiWriteReply(ctx: Ctx, input: {
         memory ? `商家长期记忆与规则（必须遵守）：\n${memory}` : "",
         `规则引擎参考草稿：${input.ruleDraft}`,
         "要求：写一条可直接发送的回复，语气自然专业、简短有推进感；只回答客户问的，结尾引导下一步（确认规格/留货/下单）；不要提底价、成本、内部规则；不要夸大承诺；不要出现参考草稿之外的价格数字。",
+        '只输出 JSON 对象，格式必须严格为 {"reply":"这里放回复正文"}；不要输出 Markdown 代码块、解释或其他字段。',
       ].filter(Boolean).join("\n\n"),
       { schema: z.object({ reply: z.string().min(2).max(1500) }), timeout_secs: 45 },
     );
@@ -499,7 +500,10 @@ async function aiWriteReply(ctx: Ctx, input: {
     if (bad) return null;
     if (SENSITIVE_WORDS.some((w) => reply.includes(w) && !input.ruleDraft.includes(w))) return null;
     return reply;
-  } catch { return null; }
+  } catch (error) {
+    console.error("[aiWriteReply] failed:", error instanceof Error ? error.message : error);
+    return null;
+  }
 }
 
 async function notifyOnce(ctx: Ctx, kind: string, title: string, body: string, viewKey: string, dedupeKey: string): Promise<boolean> {
