@@ -31281,7 +31281,7 @@ Bun.serve({
     const url2 = new URL(req.url);
     const pathname = decodeURIComponent(url2.pathname);
     if (pathname === "/api/health") {
-      return jsonResponse({ ok: true, service: "kefu", time: new Date().toISOString(), aiConfigured: Boolean(inferenceBase && inferenceKey), aiModel: inferenceModel });
+      return jsonResponse({ ok: true, service: "kefu", time: new Date().toISOString(), aiConfigured: Boolean(inferenceBase && inferenceKey), aiModel: inferenceModel, channelConfigured: Boolean(process.env.CHANNEL_GATEWAY_TOKEN) });
     }
     if (pathname === "/api/internal/gmail-import") {
       if (req.method !== "POST")
@@ -31302,6 +31302,57 @@ Bun.serve({
       } catch (error62) {
         return jsonResponse({ error: messageOf(error62) }, 400);
       }
+    }
+    if (pathname === "/api/internal/channel-incoming") {
+      if (req.method !== "POST")
+        return jsonResponse({ error: "\u53EA\u652F\u6301 POST" }, 405);
+      const expected = process.env.CHANNEL_GATEWAY_TOKEN || "";
+      if (!expected || req.headers.get("x-channel-token") !== expected)
+        return jsonResponse({ error: "\u672A\u6388\u6743" }, 401);
+      try {
+        const body = await req.json();
+        const platform = String(body.platform || "WhatsApp").trim();
+        const handle = String(body.from || "").trim();
+        const text2 = String(body.text || "").trim();
+        if (!handle || !text2)
+          throw new Error("from/text \u4E0D\u80FD\u4E3A\u7A7A");
+        let customer = (await db.select().from(customers).where(and(eq(customers.platform, platform), eq(customers.handle, handle))).limit(1))[0];
+        let created = false;
+        if (!customer) {
+          customer = (await db.insert(customers).values({
+            name: String(body.fromName || handle).trim() || handle,
+            platform,
+            handle,
+            language: "",
+            notes: `\u81EA\u52A8\u63A5\u5165\uFF1A${body.accountLabel || body.accountHandle || ""}`,
+            status: "\u8DDF\u8FDB\u4E2D"
+          }).returning())[0];
+          created = true;
+        }
+        await db.insert(messages).values({
+          customerId: customer.id,
+          direction: "in",
+          body: text2,
+          status: "\u5DF2\u8BB0\u5F55",
+          reason: `\u6765\u6E90 ${platform} \xB7 ${body.accountLabel || body.accountHandle || ""}${body.messageId ? ` \xB7 ${body.messageId}` : ""}`
+        });
+        await db.insert(notifications).values({
+          kind: "\u6D88\u606F",
+          title: `${platform} \u65B0\u6D88\u606F \xB7 ${customer.name}`,
+          body: text2.slice(0, 200),
+          viewKey: "inbox",
+          dedupeKey: body.messageId ? `msg-${body.messageId}` : ""
+        });
+        return jsonResponse({ ok: true, customerId: customer.id, created });
+      } catch (error62) {
+        return jsonResponse({ error: messageOf(error62) }, 400);
+      }
+    }
+    if (pathname === "/gateway") {
+      const target = process.env.CHANNEL_GATEWAY_URL || "";
+      if (!target)
+        return textResponse("\u6E20\u9053\u7F51\u5173\u672A\u914D\u7F6E\uFF1A\u8BF7\u8BBE\u7F6E CHANNEL_GATEWAY_URL", 503);
+      return Response.redirect(target, 302);
     }
     if (pathname.startsWith("/api/action/")) {
       if (req.method !== "POST")

@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { readdirSync, readFileSync, writeFileSync, existsSync, mkdirSync, statSync } from "node:fs";
 import { join, extname, resolve } from "node:path";
 import { drizzle } from "drizzle-orm/bun-sqlite";
+import { eq, and } from "drizzle-orm";
 import { z } from "zod";
 import { Actions, PLATFORM_CATALOG } from "./actions";
 import * as schema from "./schema";
@@ -189,7 +190,7 @@ Bun.serve({
     const pathname = decodeURIComponent(url.pathname);
 
     if (pathname === "/api/health") {
-      return jsonResponse({ ok: true, service: "kefu", time: new Date().toISOString(), aiConfigured: Boolean(inferenceBase && inferenceKey), aiModel: inferenceModel });
+      return jsonResponse({ ok: true, service: "kefu", time: new Date().toISOString(), aiConfigured: Boolean(inferenceBase && inferenceKey), aiModel: inferenceModel, channelConfigured: Boolean(process.env.CHANNEL_GATEWAY_TOKEN) });
     }
 
     if (pathname === "/api/internal/gmail-import") {
@@ -208,6 +209,60 @@ Bun.serve({
       } catch (error) {
         return jsonResponse({ error: messageOf(error) }, 400);
       }
+    }
+
+    if (pathname === "/api/internal/channel-incoming") {
+      if (req.method !== "POST") return jsonResponse({ error: "只支持 POST" }, 405);
+      const expected = process.env.CHANNEL_GATEWAY_TOKEN || "";
+      if (!expected || req.headers.get("x-channel-token") !== expected) return jsonResponse({ error: "未授权" }, 401);
+      try {
+        const body = await req.json() as {
+          platform?: string; from?: string; fromName?: string; text?: string;
+          accountId?: string; accountLabel?: string; accountHandle?: string; messageId?: string; timestamp?: number;
+        };
+        const platform = String(body.platform || "WhatsApp").trim();
+        const handle = String(body.from || "").trim();
+        const text = String(body.text || "").trim();
+        if (!handle || !text) throw new Error("from/text 不能为空");
+        let customer = (await db.select().from(schema.customers)
+          .where(and(eq(schema.customers.platform, platform), eq(schema.customers.handle, handle))
+          ).limit(1))[0];
+        let created = false;
+        if (!customer) {
+          customer = (await db.insert(schema.customers).values({
+            name: String(body.fromName || handle).trim() || handle,
+            platform,
+            handle,
+            language: "",
+            notes: `自动接入：${body.accountLabel || body.accountHandle || ""}`,
+            status: "跟进中",
+          }).returning())[0];
+          created = true;
+        }
+        await db.insert(schema.messages).values({
+          customerId: customer.id,
+          direction: "in",
+          body: text,
+          status: "已记录",
+          reason: `来源 ${platform} · ${body.accountLabel || body.accountHandle || ""}${body.messageId ? ` · ${body.messageId}` : ""}`,
+        });
+        await db.insert(schema.notifications).values({
+          kind: "消息",
+          title: `${platform} 新消息 · ${customer.name}`,
+          body: text.slice(0, 200),
+          viewKey: "inbox",
+          dedupeKey: body.messageId ? `msg-${body.messageId}` : "",
+        });
+        return jsonResponse({ ok: true, customerId: customer.id, created });
+      } catch (error) {
+        return jsonResponse({ error: messageOf(error) }, 400);
+      }
+    }
+
+    if (pathname === "/gateway") {
+      const target = process.env.CHANNEL_GATEWAY_URL || "";
+      if (!target) return textResponse("渠道网关未配置：请设置 CHANNEL_GATEWAY_URL", 503);
+      return Response.redirect(target, 302);
     }
 
     if (pathname.startsWith("/api/action/")) {
