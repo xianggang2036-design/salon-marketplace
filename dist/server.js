@@ -23382,6 +23382,7 @@ __export(exports_schema, {
   customers: () => customers,
   creativeAssets: () => creativeAssets,
   contentMetrics: () => contentMetrics,
+  comments: () => comments,
   collectionTasks: () => collectionTasks,
   collectionSources: () => collectionSources,
   collectionResults: () => collectionResults,
@@ -24034,6 +24035,24 @@ var contentMetrics = sqliteTable("content_metrics", {
   notes: text("notes").notNull().default(""),
   createdAt: ts("created_at"),
   updatedAt: ts("updated_at")
+});
+var comments = sqliteTable("comments", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  platform: text("platform").notNull().default("\u5C0F\u7EA2\u4E66"),
+  accountLabel: text("account_label").notNull().default(""),
+  postTitle: text("post_title").notNull().default(""),
+  authorName: text("author_name").notNull().default(""),
+  authorHandle: text("author_handle").notNull().default(""),
+  content: text("content").notNull().default(""),
+  externalId: text("external_id").notNull().default(""),
+  commentedAt: text("commented_at").notNull().default(""),
+  status: text("status").notNull().default("\u5F85\u56DE\u590D"),
+  draft: text("draft").notNull().default(""),
+  replyText: text("reply_text").notNull().default(""),
+  replyStatus: text("reply_status").notNull().default(""),
+  reason: text("reason").notNull().default(""),
+  createdAt: text("created_at").notNull().default(""),
+  updatedAt: text("updated_at").notNull().default("")
 });
 
 // server/src/gmail.ts
@@ -31344,6 +31363,117 @@ Bun.serve({
           dedupeKey: body.messageId ? `msg-${body.messageId}` : ""
         });
         return jsonResponse({ ok: true, customerId: customer.id, created });
+      } catch (error62) {
+        return jsonResponse({ error: messageOf(error62) }, 400);
+      }
+    }
+    if (pathname === "/api/internal/comment-incoming") {
+      if (req.method !== "POST")
+        return jsonResponse({ error: "\u53EA\u652F\u6301 POST" }, 405);
+      const expected = process.env.CHANNEL_GATEWAY_TOKEN || "";
+      if (!expected || req.headers.get("x-channel-token") !== expected)
+        return jsonResponse({ error: "\u672A\u6388\u6743" }, 401);
+      try {
+        const body = await req.json();
+        const items = Array.isArray(body) ? body : Array.isArray(body?.items) ? body.items : [body];
+        let inserted = 0;
+        let skipped = 0;
+        for (const item of items) {
+          const platform = String(item.platform || "\u5C0F\u7EA2\u4E66").trim();
+          const content = String(item.content || "").trim();
+          if (!content) {
+            skipped++;
+            continue;
+          }
+          const externalId = String(item.externalId || `${platform}|${item.accountLabel || ""}|${item.authorHandle || item.authorName || ""}|${content}|${item.commentedAt || ""}`).slice(0, 500);
+          const exists2 = (await db.select().from(comments).where(eq(comments.externalId, externalId)).limit(1))[0];
+          if (exists2) {
+            skipped++;
+            continue;
+          }
+          await db.insert(comments).values({
+            platform,
+            accountLabel: String(item.accountLabel || ""),
+            postTitle: String(item.postTitle || ""),
+            authorName: String(item.authorName || ""),
+            authorHandle: String(item.authorHandle || ""),
+            content,
+            externalId,
+            commentedAt: String(item.commentedAt || ""),
+            status: "\u5F85\u56DE\u590D",
+            reason: String(item.reason || ""),
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          });
+          inserted++;
+        }
+        return jsonResponse({ ok: true, inserted, skipped });
+      } catch (error62) {
+        return jsonResponse({ error: messageOf(error62) }, 400);
+      }
+    }
+    if (pathname === "/api/internal/comments") {
+      const expected = process.env.CHANNEL_GATEWAY_TOKEN || "";
+      if (!expected || req.headers.get("x-channel-token") !== expected)
+        return jsonResponse({ error: "\u672A\u6388\u6743" }, 401);
+      const status = url2.searchParams.get("status") || "";
+      let rows = await db.select().from(comments);
+      if (status)
+        rows = rows.filter((r) => r.status === status);
+      rows = rows.sort((a, b) => b.id - a.id).slice(0, 200);
+      return jsonResponse({ ok: true, comments: rows });
+    }
+    if (pathname === "/api/internal/comment-update") {
+      if (req.method !== "POST")
+        return jsonResponse({ error: "\u53EA\u652F\u6301 POST" }, 405);
+      const expected = process.env.CHANNEL_GATEWAY_TOKEN || "";
+      if (!expected || req.headers.get("x-channel-token") !== expected)
+        return jsonResponse({ error: "\u672A\u6388\u6743" }, 401);
+      try {
+        const body = await req.json();
+        const id = Number(body.id);
+        if (!id)
+          throw new Error("id \u65E0\u6548");
+        const patch = { updatedAt: new Date().toISOString() };
+        for (const key of ["status", "draft", "replyText", "replyStatus", "reason"]) {
+          if (typeof body[key] === "string")
+            patch[key] = body[key];
+        }
+        await db.update(comments).set(patch).where(eq(comments.id, id));
+        return jsonResponse({ ok: true });
+      } catch (error62) {
+        return jsonResponse({ error: messageOf(error62) }, 400);
+      }
+    }
+    if (pathname === "/api/internal/comment-draft") {
+      if (req.method !== "POST")
+        return jsonResponse({ error: "\u53EA\u652F\u6301 POST" }, 405);
+      const expected = process.env.CHANNEL_GATEWAY_TOKEN || "";
+      if (!expected || req.headers.get("x-channel-token") !== expected)
+        return jsonResponse({ error: "\u672A\u6388\u6743" }, 401);
+      try {
+        const body = await req.json();
+        const id = Number(body.id);
+        const row = (await db.select().from(comments).where(eq(comments.id, id)).limit(1))[0];
+        if (!row)
+          throw new Error("\u8BC4\u8BBA\u4E0D\u5B58\u5728");
+        const products2 = (await db.select().from(products)).filter((p) => p.status === "\u5728\u552E").slice(0, 8);
+        const productLines = products2.map((p) => `- ${p.name}\uFF08${p.specs}\uFF0C\u5356\u70B9\uFF1A${p.sellingPoints}\uFF09`).join(`
+`) || "\uFF08\u6682\u65E0\u5546\u54C1\u8D44\u6599\uFF09";
+        const prompt = [
+          "\u4F60\u662F\u5C0F\u7EA2\u4E66\u5E97\u94FA\u7684\u516C\u5F00\u8BC4\u8BBA\u56DE\u590D\u52A9\u624B\u3002",
+          "\u786C\u89C4\u5219\uFF1A\u516C\u5F00\u8BC4\u8BBA\u91CC\u7EDD\u4E0D\u62A5\u4EF7\u3001\u7EDD\u4E0D\u627F\u8BFA\u53D1\u8D27\u65F6\u6548\u3001\u7EDD\u4E0D\u5F15\u5BFC\u7AD9\u5916\u4EA4\u6613\uFF1B\u53EA\u56DE\u5E94\u5979\u7684\u95EE\u9898\u5E76\u7528\u4E00\u53E5\u8BDD\u5F15\u5BFC\u79C1\u4FE1\u300C\u4EF7\u683C\u300D\u3002",
+          "\u8BED\u6C14\u81EA\u7136\u3001\u53E3\u8BED\u5316\u3001\u50CF\u5E97\u4E3B\u672C\u4EBA\uFF0C1-2 \u53E5\u4EE5\u5185\uFF0C\u4E0D\u8D85\u8FC7 60 \u5B57\u3002",
+          `\u8BC4\u8BBA\u5185\u5BB9\uFF1A${row.content}`,
+          `\u4F5C\u54C1\uFF1A${row.postTitle || "\uFF08\u672A\u77E5\uFF09"}`,
+          `\u5546\u54C1\u8D44\u6599\uFF08\u4EC5\u4F9B\u7406\u89E3\uFF0C\u4E0D\u8981\u5728\u8BC4\u8BBA\u91CC\u62A5\u4EF7\u683C\uFF09\uFF1A
+${productLines}`,
+          '\u53EA\u8F93\u51FA JSON \u5BF9\u8C61\uFF0C\u683C\u5F0F\u5FC5\u987B\u4E25\u683C\u4E3A {"reply":"\u8FD9\u91CC\u653E\u8BC4\u8BBA\u56DE\u590D"}\uFF1B\u4E0D\u8981\u8F93\u51FA Markdown \u4EE3\u7801\u5757\u3001\u89E3\u91CA\u6216\u5176\u4ED6\u5B57\u6BB5\u3002'
+        ].join(`
+`);
+        const result = await complete(prompt, { schema: exports_external.object({ reply: exports_external.string() }) });
+        await db.update(comments).set({ draft: result.reply, updatedAt: new Date().toISOString() }).where(eq(comments.id, id));
+        return jsonResponse({ ok: true, draft: result.reply });
       } catch (error62) {
         return jsonResponse({ error: messageOf(error62) }, 400);
       }

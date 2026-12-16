@@ -582,3 +582,22 @@ export const contentMetrics = sqliteTable("content_metrics", {
   createdAt: ts("created_at"),
   updatedAt: ts("updated_at"),
 });
+
+export const comments = sqliteTable("comments", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  platform: text("platform").notNull().default("小红书"),
+  accountLabel: text("account_label").notNull().default(""),
+  postTitle: text("post_title").notNull().default(""),
+  authorName: text("author_name").notNull().default(""),
+  authorHandle: text("author_handle").notNull().default(""),
+  content: text("content").notNull().default(""),
+  externalId: text("external_id").notNull().default(""),
+  commentedAt: text("commented_at").notNull().default(""),
+  status: text("status").notNull().default("待回复"),
+  draft: text("draft").notNull().default(""),
+  replyText: text("reply_text").notNull().default(""),
+  replyStatus: text("reply_status").notNull().default(""),
+  reason: text("reason").notNull().default(""),
+  createdAt: text("created_at").notNull().default(""),
+  updatedAt: text("updated_at").notNull().default(""),
+});

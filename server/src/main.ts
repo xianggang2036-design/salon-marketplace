@@ -259,6 +259,101 @@ Bun.serve({
       }
     }
 
+    if (pathname === "/api/internal/comment-incoming") {
+      if (req.method !== "POST") return jsonResponse({ error: "只支持 POST" }, 405);
+      const expected = process.env.CHANNEL_GATEWAY_TOKEN || "";
+      if (!expected || req.headers.get("x-channel-token") !== expected) return jsonResponse({ error: "未授权" }, 401);
+      try {
+        const body = await req.json() as any;
+        const items: any[] = Array.isArray(body) ? body : (Array.isArray(body?.items) ? body.items : [body]);
+        let inserted = 0;
+        let skipped = 0;
+        for (const item of items) {
+          const platform = String(item.platform || "小红书").trim();
+          const content = String(item.content || "").trim();
+          if (!content) { skipped++; continue; }
+          const externalId = String(item.externalId || `${platform}|${item.accountLabel || ""}|${item.authorHandle || item.authorName || ""}|${content}|${item.commentedAt || ""}`).slice(0, 500);
+          const exists = (await db.select().from(schema.comments).where(eq(schema.comments.externalId, externalId)).limit(1))[0];
+          if (exists) { skipped++; continue; }
+          await db.insert(schema.comments).values({
+            platform,
+            accountLabel: String(item.accountLabel || ""),
+            postTitle: String(item.postTitle || ""),
+            authorName: String(item.authorName || ""),
+            authorHandle: String(item.authorHandle || ""),
+            content,
+            externalId,
+            commentedAt: String(item.commentedAt || ""),
+            status: "待回复",
+            reason: String(item.reason || ""),
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          });
+          inserted++;
+        }
+        return jsonResponse({ ok: true, inserted, skipped });
+      } catch (error) {
+        return jsonResponse({ error: messageOf(error) }, 400);
+      }
+    }
+
+    if (pathname === "/api/internal/comments") {
+      const expected = process.env.CHANNEL_GATEWAY_TOKEN || "";
+      if (!expected || req.headers.get("x-channel-token") !== expected) return jsonResponse({ error: "未授权" }, 401);
+      const status = url.searchParams.get("status") || "";
+      let rows = await db.select().from(schema.comments);
+      if (status) rows = rows.filter((r) => r.status === status);
+      rows = rows.sort((a, b) => b.id - a.id).slice(0, 200);
+      return jsonResponse({ ok: true, comments: rows });
+    }
+
+    if (pathname === "/api/internal/comment-update") {
+      if (req.method !== "POST") return jsonResponse({ error: "只支持 POST" }, 405);
+      const expected = process.env.CHANNEL_GATEWAY_TOKEN || "";
+      if (!expected || req.headers.get("x-channel-token") !== expected) return jsonResponse({ error: "未授权" }, 401);
+      try {
+        const body = await req.json() as any;
+        const id = Number(body.id);
+        if (!id) throw new Error("id 无效");
+        const patch: Record<string, string> = { updatedAt: new Date().toISOString() };
+        for (const key of ["status", "draft", "replyText", "replyStatus", "reason"]) {
+          if (typeof body[key] === "string") patch[key] = body[key];
+        }
+        await db.update(schema.comments).set(patch as any).where(eq(schema.comments.id, id));
+        return jsonResponse({ ok: true });
+      } catch (error) {
+        return jsonResponse({ error: messageOf(error) }, 400);
+      }
+    }
+
+    if (pathname === "/api/internal/comment-draft") {
+      if (req.method !== "POST") return jsonResponse({ error: "只支持 POST" }, 405);
+      const expected = process.env.CHANNEL_GATEWAY_TOKEN || "";
+      if (!expected || req.headers.get("x-channel-token") !== expected) return jsonResponse({ error: "未授权" }, 401);
+      try {
+        const body = await req.json() as any;
+        const id = Number(body.id);
+        const row = (await db.select().from(schema.comments).where(eq(schema.comments.id, id)).limit(1))[0];
+        if (!row) throw new Error("评论不存在");
+        const products = (await db.select().from(schema.products)).filter((p) => p.status === "在售").slice(0, 8);
+        const productLines = products.map((p) => `- ${p.name}（${p.specs}，卖点：${p.sellingPoints}）`).join("\n") || "（暂无商品资料）";
+        const prompt = [
+          "你是小红书店铺的公开评论回复助手。",
+          "硬规则：公开评论里绝不报价、绝不承诺发货时效、绝不引导站外交易；只回应她的问题并用一句话引导私信「价格」。",
+          "语气自然、口语化、像店主本人，1-2 句以内，不超过 60 字。",
+          `评论内容：${row.content}`,
+          `作品：${row.postTitle || "（未知）"}`,
+          `商品资料（仅供理解，不要在评论里报价格）：\n${productLines}`,
+          "只输出 JSON 对象，格式必须严格为 {\"reply\":\"这里放评论回复\"}；不要输出 Markdown 代码块、解释或其他字段。",
+        ].join("\n");
+        const result = await complete(prompt, { schema: z.object({ reply: z.string() }) });
+        await db.update(schema.comments).set({ draft: result.reply, updatedAt: new Date().toISOString() }).where(eq(schema.comments.id, id));
+        return jsonResponse({ ok: true, draft: result.reply });
+      } catch (error) {
+        return jsonResponse({ error: messageOf(error) }, 400);
+      }
+    }
+
     if (pathname === "/gateway") {
       const target = process.env.CHANNEL_GATEWAY_URL || "";
       if (!target) return textResponse("渠道网关未配置：请设置 CHANNEL_GATEWAY_URL", 503);
