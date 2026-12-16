@@ -31108,6 +31108,67 @@ ${memory}` : "",
       ctx.invalidateQueries();
       return done(row?.id ?? 0, `\u5DF2\u8F6C\u4E3A\u5BA2\u6237\u6863\u6848\u300C${name}\u300D\uFF0C\u8D44\u6599\u81EA\u52A8\u5E26\u5165\u3002\u4E0B\u4E00\u6B65\uFF1A\u53BB\u7EDF\u4E00\u6536\u4EF6\u7BB1\u7C98\u8D34\u4ED6\u7684\u6D88\u606F\uFF0CAI \u8BFB\u5386\u53F2\u751F\u6210\u56DE\u590D\u8349\u7A3F`);
     }
+  }),
+  getComments: defineAction({
+    description: "\u8BC4\u8BBA\u4E2D\u5FC3\uFF1A\u8BFB\u53D6\u5C0F\u7EA2\u4E66\u7B49\u5E73\u53F0\u7684\u8BC4\u8BBA\u5217\u8868\uFF0C\u6309\u72B6\u6001\u7B5B\u9009\uFF0C\u4F9B\u4EBA\u5DE5\u786E\u8BA4\u540E\u518D\u56DE\u8BC4\u3002",
+    request: exports_external.object({ sessionToken: tokenField, status: s(20) }),
+    response: exports_external.object({ ok: exports_external.literal(true), comments: exports_external.array(exports_external.any()) }),
+    async handler(ctx, args) {
+      await guard(ctx, args, "getState");
+      const db = ctx.db();
+      let rows = await db.select().from(comments);
+      if (args.status)
+        rows = rows.filter((r) => r.status === args.status);
+      rows = rows.sort((a, b) => b.id - a.id).slice(0, 200);
+      return { ok: true, comments: rows };
+    }
+  }),
+  draftComment: defineAction({
+    description: "\u4E3A\u4E00\u6761\u516C\u5F00\u8BC4\u8BBA\u751F\u6210\u56DE\u590D\u8349\u7A3F\uFF1A\u53EA\u56DE\u5E94\u95EE\u9898\u5E76\u5F15\u5BFC\u79C1\u4FE1\uFF0C\u516C\u5F00\u8BC4\u8BBA\u91CC\u7EDD\u4E0D\u62A5\u4EF7\u3001\u4E0D\u627F\u8BFA\u65F6\u6548\u3002",
+    request: exports_external.object({ sessionToken: tokenField, id: exports_external.number().int() }),
+    response: exports_external.object({ ok: exports_external.literal(true), draft: exports_external.string() }),
+    async handler(ctx, args) {
+      await guard(ctx, args, "generateReply");
+      const db = ctx.db();
+      const [row] = await db.select().from(comments).where(eq(comments.id, args.id));
+      if (!row)
+        throw new Error("\u8BC4\u8BBA\u4E0D\u5B58\u5728");
+      const prods = (await db.select().from(products)).filter((p) => p.status === "\u5728\u552E").slice(0, 8);
+      const facts = prods.map((p) => `- ${p.name}\uFF08${p.specs}\uFF1B\u5356\u70B9\uFF1A${p.sellingPoints}\uFF09`).join(`
+`) || "\uFF08\u6682\u65E0\u5546\u54C1\u8D44\u6599\uFF09";
+      const out = await ctx.inference.complete([
+        "\u4F60\u662F\u5C0F\u7EA2\u4E66\u5E97\u94FA\u7684\u516C\u5F00\u8BC4\u8BBA\u56DE\u590D\u52A9\u624B\u3002",
+        "\u786C\u89C4\u5219\uFF1A\u516C\u5F00\u8BC4\u8BBA\u91CC\u7EDD\u4E0D\u62A5\u4EF7\u3001\u7EDD\u4E0D\u5199\u5177\u4F53\u91D1\u989D\u3001\u7EDD\u4E0D\u627F\u8BFA\u53D1\u8D27\u65F6\u6548\u3001\u7EDD\u4E0D\u5F15\u5BFC\u7AD9\u5916\u4EA4\u6613\uFF1B\u53EA\u56DE\u7B54\u95EE\u9898\u5E76\u7528\u4E00\u53E5\u81EA\u7136\u7684\u8BDD\u5F15\u5BFC\u79C1\u4FE1\u5173\u952E\u8BCD\u300C\u4EF7\u683C\u300D\u3002",
+        `\u8BC4\u8BBA\u5185\u5BB9\uFF1A${row.content}`,
+        `\u4F5C\u54C1\uFF1A${row.postTitle || "\uFF08\u672A\u77E5\uFF09"}`,
+        `\u5546\u54C1\u8D44\u6599\uFF08\u4EC5\u4F9B\u7406\u89E3\uFF0C\u4E0D\u8981\u62A5\u4EF7\u683C\uFF09\uFF1A
+${facts}`,
+        "\u8BED\u6C14\u50CF\u5E97\u4E3B\u672C\u4EBA\uFF0C\u53E3\u8BED\u5316\uFF0C1-2 \u53E5\u3001\u4E0D\u8D85\u8FC7 60 \u5B57\u3002",
+        '\u53EA\u8F93\u51FA JSON \u5BF9\u8C61\uFF0C\u683C\u5F0F\u5FC5\u987B\u4E25\u683C\u4E3A {"reply":"\u8FD9\u91CC\u653E\u8BC4\u8BBA\u56DE\u590D"}\uFF1B\u4E0D\u8981\u8F93\u51FA Markdown \u4EE3\u7801\u5757\u3001\u89E3\u91CA\u6216\u5176\u4ED6\u5B57\u6BB5\u3002'
+      ].join(`
+`), { schema: exports_external.object({ reply: exports_external.string().min(2).max(200) }), timeout_secs: 45 });
+      const draft = out.reply.trim();
+      if (/\d+\s*(\u5143|\u5757|\u7F8E\u5143|USD|\$)/i.test(draft))
+        throw new Error("AI \u8349\u7A3F\u91CC\u51FA\u73B0\u4E86\u4EF7\u683C\uFF0C\u5DF2\u62E6\u622A\uFF0C\u8BF7\u91CD\u8BD5");
+      await db.update(comments).set({ draft, updatedAt: new Date().toISOString() }).where(eq(comments.id, args.id));
+      return { ok: true, draft };
+    }
+  }),
+  updateComment: defineAction({
+    description: "\u66F4\u65B0\u8BC4\u8BBA\u72B6\u6001\u3001\u8349\u7A3F\u6216\u5B9E\u9645\u56DE\u590D\u5185\u5BB9\uFF1B\u56DE\u8BC4\u7531\u672C\u673A\u6D4F\u89C8\u5668\u4F1A\u8BDD\u6267\u884C\uFF0C\u670D\u52A1\u7AEF\u53EA\u8BB0\u5F55\u7ED3\u679C\u3002",
+    request: exports_external.object({ sessionToken: tokenField, id: exports_external.number().int(), status: s(20), draft: s(300), replyText: s(300), replyStatus: s(20) }),
+    response: ok,
+    async handler(ctx, args) {
+      await guard(ctx, args, "generateReply");
+      const db = ctx.db();
+      const patch = { updatedAt: new Date().toISOString() };
+      for (const k of ["status", "draft", "replyText", "replyStatus"]) {
+        if (args[k])
+          patch[k] = args[k];
+      }
+      await db.update(comments).set(patch).where(eq(comments.id, args.id));
+      return done(args.id, "\u8BC4\u8BBA\u72B6\u6001\u5DF2\u66F4\u65B0");
+    }
   })
 };
 
@@ -31477,6 +31538,12 @@ ${productLines}`,
       } catch (error62) {
         return jsonResponse({ error: messageOf(error62) }, 400);
       }
+    }
+    if (pathname === "/comments") {
+      const file2 = join2(ROOT, "public", "comments.html");
+      if (!existsSync2(file2))
+        return textResponse("Not found", 404);
+      return new Response(readFileSync2(file2), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
     }
     if (pathname === "/gateway") {
       const target = process.env.CHANNEL_GATEWAY_URL || "";

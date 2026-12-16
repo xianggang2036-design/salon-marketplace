@@ -5040,4 +5040,64 @@ return done(robotAdded, `今日自动化已运行：机器人清单新增 ${robo
       return done(row?.id ?? 0, `已转为客户档案「${name}」，资料自动带入。下一步：去统一收件箱粘贴他的消息，AI 读历史生成回复草稿`);
     },
   }),
+
+  getComments: defineAction({
+    description: "评论中心：读取小红书等平台的评论列表，按状态筛选，供人工确认后再回评。",
+    request: z.object({ sessionToken: tokenField, status: s(20) }),
+    response: z.object({ ok: z.literal(true), comments: z.array(z.any()) }),
+    async handler(ctx, args) {
+      await guard(ctx, args, "getState");
+      const db = ctx.db<typeof schema>();
+      let rows = await db.select().from(schema.comments);
+      if (args.status) rows = rows.filter((r) => r.status === args.status);
+      rows = rows.sort((a, b) => b.id - a.id).slice(0, 200);
+      return { ok: true as const, comments: rows };
+    },
+  }),
+
+  draftComment: defineAction({
+    description: "为一条公开评论生成回复草稿：只回应问题并引导私信，公开评论里绝不报价、不承诺时效。",
+    request: z.object({ sessionToken: tokenField, id: z.number().int() }),
+    response: z.object({ ok: z.literal(true), draft: z.string() }),
+    async handler(ctx, args) {
+      await guard(ctx, args, "generateReply");
+      const db = ctx.db<typeof schema>();
+      const [row] = await db.select().from(schema.comments).where(eq(schema.comments.id, args.id));
+      if (!row) throw new Error("评论不存在");
+      const prods = (await db.select().from(schema.products)).filter((p) => p.status === "在售").slice(0, 8);
+      const facts = prods.map((p) => `- ${p.name}（${p.specs}；卖点：${p.sellingPoints}）`).join("\n") || "（暂无商品资料）";
+      const out = await ctx.inference.complete(
+        [
+          "你是小红书店铺的公开评论回复助手。",
+          "硬规则：公开评论里绝不报价、绝不写具体金额、绝不承诺发货时效、绝不引导站外交易；只回答问题并用一句自然的话引导私信关键词「价格」。",
+          `评论内容：${row.content}`,
+          `作品：${row.postTitle || "（未知）"}`,
+          `商品资料（仅供理解，不要报价格）：\n${facts}`,
+          "语气像店主本人，口语化，1-2 句、不超过 60 字。",
+          '只输出 JSON 对象，格式必须严格为 {"reply":"这里放评论回复"}；不要输出 Markdown 代码块、解释或其他字段。',
+        ].join("\n"),
+        { schema: z.object({ reply: z.string().min(2).max(200) }), timeout_secs: 45 },
+      );
+      const draft = out.reply.trim();
+      if (/\d+\s*(元|块|美元|USD|\$)/i.test(draft)) throw new Error("AI 草稿里出现了价格，已拦截，请重试");
+      await db.update(schema.comments).set({ draft, updatedAt: new Date().toISOString() }).where(eq(schema.comments.id, args.id));
+      return { ok: true as const, draft };
+    },
+  }),
+
+  updateComment: defineAction({
+    description: "更新评论状态、草稿或实际回复内容；回评由本机浏览器会话执行，服务端只记录结果。",
+    request: z.object({ sessionToken: tokenField, id: z.number().int(), status: s(20), draft: s(300), replyText: s(300), replyStatus: s(20) }),
+    response: ok,
+    async handler(ctx, args) {
+      await guard(ctx, args, "generateReply");
+      const db = ctx.db<typeof schema>();
+      const patch: Record<string, unknown> = { updatedAt: new Date().toISOString() };
+      for (const k of ["status", "draft", "replyText", "replyStatus"] as const) {
+        if (args[k]) patch[k] = args[k];
+      }
+      await db.update(schema.comments).set(patch).where(eq(schema.comments.id, args.id));
+      return done(args.id, "评论状态已更新");
+    },
+  }),
 } satisfies ActionsModule;

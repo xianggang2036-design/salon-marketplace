@@ -354,6 +354,12 @@ Bun.serve({
       }
     }
 
+    if (pathname === "/comments") {
+      const file = join(ROOT, "public", "comments.html");
+      if (!existsSync(file)) return textResponse("Not found", 404);
+      return new Response(readFileSync(file), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
+    }
+
     if (pathname === "/gateway") {
       const target = process.env.CHANNEL_GATEWAY_URL || "";
       if (!target) return textResponse("渠道网关未配置：请设置 CHANNEL_GATEWAY_URL", 503);
